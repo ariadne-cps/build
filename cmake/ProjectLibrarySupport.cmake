@@ -58,8 +58,15 @@ function(setup_project_library)
         ARIADNE_PROJECT_OBJECT_TARGETS ${_object_targets})
     set_property(TARGET ${_module_target} PROPERTY
         ARIADNE_PROJECT_MODULE_TARGETS ${_module_targets})
-    set_property(TARGET ${_module_target} PROPERTY
-        ARIADNE_PROJECT_SOURCE_ROOT "${PROJECT_SOURCE_DIR}")
+    # An aggregate library can reuse an existing module target (Ariadne
+    # reuses Reasoning). Do not replace the source owner of that module
+    # with the aggregate project's directory.
+    get_property(_source_root_set TARGET ${_module_target}
+        PROPERTY ARIADNE_PROJECT_SOURCE_ROOT SET)
+    if(NOT _source_root_set)
+        set_property(TARGET ${_module_target} PROPERTY
+            ARIADNE_PROJECT_SOURCE_ROOT "${PROJECT_SOURCE_DIR}")
+    endif()
 
     if(NOT CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
         return()

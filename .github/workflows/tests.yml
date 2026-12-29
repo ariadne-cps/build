@@ -44,3 +44,6 @@ jobs:
 
       - name: Test public documentation XML filtering
         run: python -m unittest discover -s tests -p test_doc_markdown.py -v
+
+      - name: Test hierarchical documentation inputs
+        run: cmake -S tests/documentation_graph -B build-documentation-test
