@@ -75,8 +75,13 @@ def git(path, *args):
 
 
 def add(parent, child):
+    # Use a portable Git URL rather than a native filesystem path. On Windows
+    # str(child) contains backslashes, which are not repository URL separators.
+    url = child.resolve().as_uri()
     git(parent, "-c", "protocol.file.allow=always", "submodule", "add",
-        str(child), f"ss/{child.name}")
+        url, f"ss/{child.name}")
+    assert git(parent, "config", "--file", ".gitmodules", "--get",
+               f"submodule.ss/{child.name}.url") == url
     git(parent, "commit", "-m", f"Add {child.name}")
 
 
