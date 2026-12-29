@@ -1,5 +1,7 @@
 include_guard(GLOBAL)
 
+include("${CMAKE_CURRENT_LIST_DIR}/UseDoxygen.cmake")
+
 function(setup_project_library)
     set(options)
     set(oneValueArgs TARGET)
@@ -94,4 +96,8 @@ function(setup_project_library)
         ARCHIVE DESTINATION lib
         RUNTIME DESTINATION bin
     )
+
+    # The compilation root owns the only documentation target set. The
+    # functional module closure and source roots are already registered here.
+    ariadne_setup_documentation()
 endfunction()

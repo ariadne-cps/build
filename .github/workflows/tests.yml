@@ -50,3 +50,6 @@ jobs:
 
       - name: Test bibliography aggregation
         run: python -m unittest discover -s tests -p test_merge_bibliographies.py -v
+
+      - name: Test documentation graph with real changing Git submodules
+        run: python tests/test_documentation_submodules.py

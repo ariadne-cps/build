@@ -2,6 +2,12 @@
 include_guard(GLOBAL)
 include(CMakeParseArguments)
 
+# Keep compatibility with the shared CMake 3.15 minimum: the function's
+# definition-directory variable is only available from CMake 3.17.
+get_filename_component(_documentation_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set_property(GLOBAL PROPERTY ARIADNE_DOCUMENTATION_CONFIGURATION_ROOT "${_documentation_root}")
+unset(_documentation_root)
+
 # Collect the configured functional dependency closure, not the physical
 # submodule tree. Each source root contributes its own documentation once.
 function(ariadne_collect_documentation_inputs OUT_INPUT OUT_IMAGES)
@@ -64,6 +70,12 @@ function(ariadne_setup_documentation)
   if(NOT CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     return()
   endif()
+  # Older standalone modules (notably Utility) still call this helper
+  # explicitly after setup_project_library. Avoid duplicate targets.
+  get_property(_registered GLOBAL PROPERTY ARIADNE_DOCUMENTATION_REGISTERED)
+  if(_registered)
+    return()
+  endif()
   set(options)
   set(oneValueArgs)
   set(multiValueArgs INPUT IMAGE_PATH)
@@ -74,7 +86,7 @@ function(ariadne_setup_documentation)
     return()
   endif()
 
-  get_filename_component(_configuration_root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." ABSOLUTE)
+  get_property(_configuration_root GLOBAL PROPERTY ARIADNE_DOCUMENTATION_CONFIGURATION_ROOT)
   set(DOXYFILE_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/docs" CACHE PATH "Doxygen output directory")
   option(DOXYFILE_LATEX "Generate LaTeX sources for PDF documentation" ON)
   if(DOXYFILE_LATEX)
@@ -129,6 +141,7 @@ function(ariadne_setup_documentation)
     VERBATIM)
   add_custom_target(doc DEPENDS doxygen)
   add_custom_target(doc-html DEPENDS doxygen)
+  set_property(GLOBAL PROPERTY ARIADNE_DOCUMENTATION_REGISTERED TRUE)
 
   if(Python3_Interpreter_FOUND)
     add_custom_target(doc-markdown
