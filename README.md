@@ -193,32 +193,55 @@ never becomes an `INTERFACE` dependency of the production target and is
 sufficient. Projects embedding a library do not configure its standalone
 tests.
 
-For standalone API documentation, after the project targets have been set up:
+For standalone functional C++ modules, `setup_project_library()` automatically
+registers the documentation targets when Doxygen is available. Modules using
+`ariadne_setup_module()` inherit this setup; they do not need a separate
+`include(UseDoxygen.cmake)` or `ariadne_setup_documentation(INPUT ...)` call.
 
-```cmake
-include("${PROJECT_SOURCE_DIR}/ss/bui/cmake/UseDoxygen.cmake")
-ariadne_setup_documentation(
-  INPUT "${PROJECT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/src"
-)
+The documentation is generated in one Doxygen invocation for the root
+project and its configured transitive functional module closure. Each module
+contributes its `include/` and `src/` directories, authored `doc/*.dox` pages
+(including nested pages), and its `doc/` image search path once. The collector
+uses CMake module metadata rather than recursively traversing the physical
+submodule tree. Testing, Benchmarking and other auxiliary dependencies,
+tests, benchmark sources and arbitrary Markdown design journals are excluded.
+
+From the consuming functional repository's root:
+
+```sh
+cmake -S . -B build-release -DDOXYFILE_LATEX=OFF
+cmake --build build-release --target doc-html
 ```
 
-Documentation input paths are supplied by the caller; this repository owns
-the Doxygen configuration template and XML-to-Markdown conversion machinery.
+Doxygen produces HTML and XML under `build-release/docs/` by default.
+The `doc` and `doxygen` targets also generate this documentation. If Doxygen
+is unavailable during configuration, these targets are disabled.
+
+Each module can own `doc/references.bib` and cite its entries using Doxygen's
+`\cite` command. The shared target collects these bibliographies into
+`ariadne-references.bib` in the build directory, deduplicates equivalent
+entries and rejects conflicting keys or duplicate DOIs with different keys.
+Bibliography generation requires Python 3, BibTeX and Perl; these are
+documentation-only requirements. See [module bibliographies](doc/bibliography.md)
+for the citation-key and BibTeX conventions.
+
+For the optional Markdown conversion, install Moxygen and use the same
+configured documentation target set:
 
 ```sh
 npm install --global moxygen@2.1.19
-cmake -S . -B build-docs -DDOXYFILE_LATEX=OFF
-cmake --build build-docs --target doc-markdown
+cmake --build build-release --target doc-markdown
 ```
 
-Doxygen and Python 3 are required for `doc-markdown`; Moxygen 2.1.19 requires
-Node.js. Doxygen produces HTML and XML under `build-docs/docs/`, and the
-converter produces Markdown under `build-docs/docs/markdown/`. The generated
-Markdown excludes private and protected nested compounds from the public
-reference while keeping the original Doxygen output unchanged.
+`doc-markdown` also requires Python 3; Moxygen 2.1.19 requires Node.js.
+The converter produces Markdown under `build-release/docs/markdown/`.
+It excludes private and protected nested compounds from the public reference
+while keeping the original Doxygen output unchanged.
 
-The `doc-pdf` target additionally requires a working TeX installation and
-`make`. Documentation targets are defined only for standalone projects.
+For PDF generation, configure with `-DDOXYFILE_LATEX=ON` and build
+`doc-pdf`. This target requires `make` and `pdflatex`, with a working TeX
+installation. The documentation targets are registered only for standalone
+projects, not independently for every nested module.
 
 ## Optional sccache in GitHub Actions
 
