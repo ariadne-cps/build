@@ -47,3 +47,6 @@ jobs:
 
       - name: Test hierarchical documentation inputs
         run: cmake -S tests/documentation_graph -B build-documentation-test
+
+      - name: Test bibliography aggregation
+        run: python -m unittest discover -s tests -p test_merge_bibliographies.py -v

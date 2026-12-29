@@ -6,12 +6,13 @@ include(CMakeParseArguments)
 # submodule tree. Each source root contributes its own documentation once.
 function(ariadne_collect_documentation_inputs OUT_INPUT OUT_IMAGES)
   set(options)
-  set(oneValueArgs)
+  set(oneValueArgs BIBLIOGRAPHIES)
   set(multiValueArgs INPUT IMAGE_PATH)
   cmake_parse_arguments(DOC "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
   set(_inputs ${DOC_INPUT})
   set(_images ${DOC_IMAGE_PATH})
+  set(_bibliographies)
   set(_roots "${PROJECT_SOURCE_DIR}")
   get_property(_module GLOBAL PROPERTY ARIADNE_PROJECT_MODULE_TARGET)
   if(_module)
@@ -38,6 +39,9 @@ function(ariadne_collect_documentation_inputs OUT_INPUT OUT_IMAGES)
         endif()
       endforeach()
     endif()
+    # Watch even absent bibliography paths so newly added files are discovered.
+    file(GLOB _bib CONFIGURE_DEPENDS "${_root}/doc/references.bib")
+    list(APPEND _bibliographies ${_bib})
     if(IS_DIRECTORY "${_root}/doc")
       # Include authored Doxygen pages, not arbitrary design journals or
       # unrelated Markdown files. A separate phase handles legacy pages.
@@ -50,6 +54,10 @@ function(ariadne_collect_documentation_inputs OUT_INPUT OUT_IMAGES)
   list(REMOVE_DUPLICATES _images)
   set(${OUT_INPUT} "${_inputs}" PARENT_SCOPE)
   set(${OUT_IMAGES} "${_images}" PARENT_SCOPE)
+  if(DOC_BIBLIOGRAPHIES)
+    list(REMOVE_DUPLICATES _bibliographies)
+    set(${DOC_BIBLIOGRAPHIES} "${_bibliographies}" PARENT_SCOPE)
+  endif()
 endfunction()
 
 function(ariadne_setup_documentation)
@@ -75,7 +83,7 @@ function(ariadne_setup_documentation)
     set(DOXYFILE_GENERATE_LATEX NO)
   endif()
   ariadne_collect_documentation_inputs(DOC_INPUT DOC_IMAGE_PATH
-    INPUT ${DOC_INPUT} IMAGE_PATH ${DOC_IMAGE_PATH})
+    INPUT ${DOC_INPUT} IMAGE_PATH ${DOC_IMAGE_PATH} BIBLIOGRAPHIES _bibliographies)
   foreach(_source IN LISTS DOC_INPUT)
     if(NOT EXISTS "${_source}")
       message(FATAL_ERROR "Documentation input does not exist: ${_source}")
@@ -92,9 +100,29 @@ function(ariadne_setup_documentation)
     endif()
   endforeach()
 
+  # Resolve tools only for documentation. Missing bibliography tooling
+  # must not make an otherwise valid C++ configuration fail.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  set(DOXYFILE_CITE_BIB_FILES "")
+  set(_bibliography_command)
+  if(_bibliographies)
+    set(_merged_bib "${CMAKE_CURRENT_BINARY_DIR}/ariadne-references.bib")
+    set(DOXYFILE_CITE_BIB_FILES "\"${_merged_bib}\"")
+    if(Python3_Interpreter_FOUND)
+      set(_bibliography_command
+        COMMAND "${Python3_EXECUTABLE}" "${_configuration_root}/scripts/merge_bibliographies.py"
+          --check-tools --output "${_merged_bib}" ${_bibliographies})
+    else()
+      set(_bibliography_command
+        COMMAND "${CMAKE_COMMAND}" -E echo "Doxygen bibliography generation requires Python 3."
+        COMMAND "${CMAKE_COMMAND}" -E false)
+    endif()
+  endif()
+
   set(_doxyfile "${CMAKE_CURRENT_BINARY_DIR}/Doxyfile")
   configure_file("${_configuration_root}/doc/Doxyfile.in" "${_doxyfile}" @ONLY)
   add_custom_target(doxygen
+    ${_bibliography_command}
     COMMAND "${DOXYGEN_EXECUTABLE}" "${_doxyfile}"
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     COMMENT "Building Doxygen documentation for ${PROJECT_NAME}"
@@ -102,7 +130,6 @@ function(ariadne_setup_documentation)
   add_custom_target(doc DEPENDS doxygen)
   add_custom_target(doc-html DEPENDS doxygen)
 
-  find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
     add_custom_target(doc-markdown
       COMMAND "${Python3_EXECUTABLE}" "${_configuration_root}/scripts/build_doc_markdown.py"
