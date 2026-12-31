@@ -1,6 +1,7 @@
 # Shared hierarchical C++ documentation support for Ariadne repositories.
 include_guard(GLOBAL)
 include(CMakeParseArguments)
+include("${CMAKE_CURRENT_LIST_DIR}/ManualNavigation.cmake")
 
 # Keep compatibility with the shared CMake 3.15 minimum: the function's
 # definition-directory variable is only available from CMake 3.17.
@@ -12,13 +13,14 @@ unset(_documentation_root)
 # submodule tree. Each source root contributes its own documentation once.
 function(ariadne_collect_documentation_inputs OUT_INPUT OUT_IMAGES)
   set(options)
-  set(oneValueArgs BIBLIOGRAPHIES)
+  set(oneValueArgs BIBLIOGRAPHIES MANUALS)
   set(multiValueArgs INPUT IMAGE_PATH)
   cmake_parse_arguments(DOC "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
   set(_inputs ${DOC_INPUT})
   set(_images ${DOC_IMAGE_PATH})
   set(_bibliographies)
+  set(_manuals)
   set(_roots "${PROJECT_SOURCE_DIR}")
   get_property(_module GLOBAL PROPERTY ARIADNE_PROJECT_MODULE_TARGET)
   if(_module)
@@ -54,6 +56,22 @@ function(ariadne_collect_documentation_inputs OUT_INPUT OUT_IMAGES)
       file(GLOB_RECURSE _pages CONFIGURE_DEPENDS "${_root}/doc/*.dox")
       list(APPEND _inputs ${_pages})
       list(APPEND _images "${_root}/doc")
+      if(DOC_MANUALS)
+        # Obtain the logical module identity from the same CMake metadata.
+        # The aggregate root may not itself be a functional module target.
+        set(_name "${PROJECT_NAME}")
+        foreach(_target IN LISTS _modules)
+          get_target_property(_target_root ${_target} ARIADNE_PROJECT_SOURCE_ROOT)
+          if(_target_root STREQUAL _root)
+            set(_name "${_target}")
+            break()
+          endif()
+        endforeach()
+        ariadne_find_manual_page("${_root}" "${_name}" _manual)
+        if(_manual)
+          list(APPEND _manuals "${_name}|${_manual}")
+        endif()
+      endif()
     endif()
   endforeach()
   list(REMOVE_DUPLICATES _inputs)
@@ -63,6 +81,9 @@ function(ariadne_collect_documentation_inputs OUT_INPUT OUT_IMAGES)
   if(DOC_BIBLIOGRAPHIES)
     list(REMOVE_DUPLICATES _bibliographies)
     set(${DOC_BIBLIOGRAPHIES} "${_bibliographies}" PARENT_SCOPE)
+  endif()
+  if(DOC_MANUALS)
+    set(${DOC_MANUALS} "${_manuals}" PARENT_SCOPE)
   endif()
 endfunction()
 
@@ -95,7 +116,19 @@ function(ariadne_setup_documentation)
     set(DOXYFILE_GENERATE_LATEX NO)
   endif()
   ariadne_collect_documentation_inputs(DOC_INPUT DOC_IMAGE_PATH
-    INPUT ${DOC_INPUT} IMAGE_PATH ${DOC_IMAGE_PATH} BIBLIOGRAPHIES _bibliographies)
+    INPUT ${DOC_INPUT} IMAGE_PATH ${DOC_IMAGE_PATH} BIBLIOGRAPHIES _bibliographies
+    MANUALS _manuals)
+  ariadne_write_manual_index(_manual_index "${CMAKE_CURRENT_BINARY_DIR}" ${_manuals})
+  set(DOXYFILE_LAYOUT_FILE "")
+  set(_layout_command)
+  if(_manual_index)
+    list(APPEND DOC_INPUT "${_manual_index}")
+    set(_layout "${CMAKE_CURRENT_BINARY_DIR}/ariadne-manual-layout.xml")
+    set(DOXYFILE_LAYOUT_FILE "\"${_layout}\"")
+    set(_layout_command COMMAND "${CMAKE_COMMAND}"
+      "-DDOXYGEN=${DOXYGEN_EXECUTABLE}" "-DOUTPUT=${_layout}"
+      -P "${_configuration_root}/cmake/GenerateManualLayout.cmake")
+  endif()
   foreach(_source IN LISTS DOC_INPUT)
     if(NOT EXISTS "${_source}")
       message(FATAL_ERROR "Documentation input does not exist: ${_source}")
@@ -134,6 +167,7 @@ function(ariadne_setup_documentation)
   set(_doxyfile "${CMAKE_CURRENT_BINARY_DIR}/Doxyfile")
   configure_file("${_configuration_root}/doc/Doxyfile.in" "${_doxyfile}" @ONLY)
   add_custom_target(doxygen
+    ${_layout_command}
     ${_bibliography_command}
     COMMAND "${DOXYGEN_EXECUTABLE}" "${_doxyfile}"
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"

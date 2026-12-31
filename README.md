@@ -214,6 +214,16 @@ cmake --build build-release --target doc-html
 ```
 
 Doxygen produces HTML and XML under `build-release/docs/` by default.
+
+Modules can expose a manual by declaring a Doxygen page in `doc/manual/`
+with identifier `<module>_background_page` (replace hyphens in the logical
+module name with underscores). The filename is arbitrary; use `\subpage`
+inside that page for its own chapters and `\ref` for cross-module links.
+The shared collector registers each manual once from the configured functional
+closure, generates a `Manuals by module` page in the build directory, and
+adds a **Manuals** navigation tab using the installed Doxygen's default layout.
+Modules without a registered manual do not add a catalogue entry. The root
+main page, API reference and ordinary Related Pages remain unchanged.
 The `doc` and `doxygen` targets also generate this documentation. If Doxygen
 is unavailable during configuration, these targets are disabled.
 
