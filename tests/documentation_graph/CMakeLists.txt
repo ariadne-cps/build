@@ -22,6 +22,13 @@ set_property(TARGET left PROPERTY ARIADNE_PROJECT_MODULE_TARGETS "left;utility")
 set_property(TARGET right PROPERTY ARIADNE_PROJECT_MODULE_TARGETS "right;utility")
 set_property(TARGET top PROPERTY ARIADNE_PROJECT_MODULE_TARGETS "top;left;utility;right;utility")
 
+# Create manual fixtures before the first CONFIGURE_DEPENDS glob.
+foreach(_name utility left testing)
+  file(MAKE_DIRECTORY "${_root}/${_name}/doc/manual")
+  file(WRITE "${_root}/${_name}/doc/manual/arbitrary_filename.dox"
+    "/** \\page ${_name}_background_page Manual for ${_name}\n */\n")
+endforeach()
+
 function(check_documentation TARGET_NAME)
   set(PROJECT_SOURCE_DIR "${_root}/${TARGET_NAME}")
   set_property(GLOBAL PROPERTY ARIADNE_PROJECT_MODULE_TARGET "${TARGET_NAME}")
@@ -32,6 +39,9 @@ function(check_documentation TARGET_NAME)
   foreach(_module IN LISTS ARGN)
     list(APPEND _expected_inputs "${_root}/${_module}/include"
       "${_root}/${_module}/src" "${_root}/${_module}/doc/${_module}.dox")
+    if(_module STREQUAL "utility" OR _module STREQUAL "left")
+      list(APPEND _expected_inputs "${_root}/${_module}/doc/manual/arbitrary_filename.dox")
+    endif()
     list(APPEND _expected_images "${_root}/${_module}/doc")
     list(APPEND _expected_bibs "${_root}/${_module}/doc/references.bib")
   endforeach()
@@ -68,7 +78,7 @@ setup_project_library(TARGET unused OBJECTS "" LINK_LIBRARIES top)
 set_property(GLOBAL PROPERTY ARIADNE_PROJECT_MODULE_TARGET top)
 ariadne_collect_documentation_inputs(_inputs _images)
 list(LENGTH _inputs _count)
-if(NOT _count EQUAL 14 OR NOT "${PROJECT_SOURCE_DIR}/doc/aggregate.dox" IN_LIST _inputs
+if(NOT _count EQUAL 16 OR NOT "${PROJECT_SOURCE_DIR}/doc/aggregate.dox" IN_LIST _inputs
     OR NOT "${_root}/top/doc/top.dox" IN_LIST _inputs)
   message(FATAL_ERROR "Unexpected aggregate documentation inputs: ${_inputs}")
 endif()
@@ -80,11 +90,6 @@ if("${PROJECT_SOURCE_DIR}/include" IN_LIST _inputs)
 endif()
 
 # The manual catalogue follows the same closure and ignores auxiliary roots.
-foreach(_name utility left testing)
-  file(MAKE_DIRECTORY "${_root}/${_name}/doc/manual")
-  file(WRITE "${_root}/${_name}/doc/manual/arbitrary_filename.dox"
-    "/** \\page ${_name}_background_page Manual for ${_name}\n */\n")
-endforeach()
 function(check_manuals TARGET_NAME)
   set(PROJECT_SOURCE_DIR "${_root}/${TARGET_NAME}")
   set_property(GLOBAL PROPERTY ARIADNE_PROJECT_MODULE_TARGET "${TARGET_NAME}")
@@ -111,12 +116,12 @@ endfunction()
 check_manuals(utility "utility|utility_background_page")
 check_manuals(left "left|left_background_page" "utility|utility_background_page")
 check_manuals(top "left|left_background_page" "utility|utility_background_page")
-# A removed manual disappears on the next configuration; no empty catalogue.
-file(REMOVE "${_root}/utility/doc/manual/arbitrary_filename.dox")
-set(PROJECT_SOURCE_DIR "${_root}/utility")
-set_property(GLOBAL PROPERTY ARIADNE_PROJECT_MODULE_TARGET utility)
+# Use an independent root without manuals. Never change a watched glob's
+# contents within one CMake configure run.
+set(PROJECT_SOURCE_DIR "${_root}/aggregate")
+set_property(GLOBAL PROPERTY ARIADNE_PROJECT_MODULE_TARGET "")
 ariadne_collect_documentation_inputs(_inputs _images MANUALS _manuals)
 ariadne_write_manual_index(_index "${CMAKE_CURRENT_BINARY_DIR}" ${_manuals})
-if(_index OR _manuals)
+if(_index OR _manuals OR EXISTS "${CMAKE_CURRENT_BINARY_DIR}/ariadne-manuals.dox")
   message(FATAL_ERROR "Empty manual catalogue should not be registered")
 endif()
